@@ -1,0 +1,14 @@
+:root {
+  --ops-sticky-top: 66px;
+  --ops-focus-ring: #67e8f9;
+  --ops-layer-surface: rgba(3, 10, 18, 0.94);
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--ops-focus-ring);
+  outline-offset: 2px;
+}

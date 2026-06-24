@@ -1,0 +1,11 @@
+.hologram-panel,
+.holographic-simulation {
+  contain: layout paint;
+}
+
+@media (max-width: 760px) {
+  .hologram-panel canvas,
+  .holographic-simulation canvas {
+    max-height: 420px;
+  }
+}

@@ -1,0 +1,317 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Severity {
+  P0
+  P1
+  P2
+  P3
+}
+
+enum AlarmLevel {
+  S1
+  S2
+  S3
+  S4
+}
+
+enum Domain {
+  PWR
+  STR
+  LC
+  BMS
+  SAF
+  COOLING
+}
+
+enum UserRole {
+  viewer
+  engineer
+  manager
+}
+
+enum WorkOrderStatus {
+  open
+  in_progress
+  pending_review
+  closed
+}
+
+enum RecommendationStatus {
+  draft
+  approved
+  executed
+  rejected
+}
+
+enum AssetType {
+  GPU_SERVER
+  CDU
+  UPS
+  PDU
+  TRANSFORMER
+  CHILLER
+  SENSOR
+  FIREWALL
+}
+
+enum AssetStatus {
+  normal
+  warning
+  critical
+  maintenance
+}
+
+enum RedundancyMode {
+  N
+  N_PLUS_1
+  TWO_N
+}
+
+enum SensorProtocol {
+  Modbus
+  BACnet
+  SNMP
+  OPC
+  Manual
+}
+
+enum AlarmStatus {
+  active
+  acknowledged
+  closed
+}
+
+enum ProblemCaseStatus {
+  open
+  converted
+  closed
+}
+
+enum ReportType {
+  daily
+  weekly
+  risk
+  capacity
+  postmortem
+}
+
+enum ArchiveSyncStatus {
+  pending
+  synced
+  failed
+}
+
+model Site {
+  id           String             @id
+  name         String
+  location     String
+  pueTarget    Float
+  itCapacityMw Float
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  rooms        Room[]
+  assets       Asset[]
+  capacities   CapacitySnapshot[]
+}
+
+model Room {
+  id                  String   @id
+  siteId              String
+  name                String
+  function            String
+  floorLoadLimitKgM2  Float
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  site                Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  racks               Rack[]
+  assets              Asset[]
+}
+
+model Rack {
+  id                String   @id
+  roomId            String
+  name              String
+  powerKw           Float
+  designPowerKw     Float
+  weightKg          Float
+  liquidCooling     Boolean
+  networkPortsUsed  Int
+  networkPortsTotal Int
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  room              Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  assets            Asset[]
+}
+
+model Asset {
+  id                    String                  @id
+  siteId                String
+  roomId                String?
+  rackId                String?
+  type                  AssetType
+  name                  String
+  status                AssetStatus
+  capacityKw            Float?
+  loadKw                Float?
+  redundancy            RedundancyMode?
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  site                  Site                    @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  room                  Room?                   @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  rack                  Rack?                   @relation(fields: [rackId], references: [id], onDelete: SetNull)
+  points                SensorPoint[]
+  alarms                AlarmEvent[]
+  controlRecommendations ControlRecommendation[]
+}
+
+model SensorPoint {
+  id                String            @id
+  assetId           String
+  name              String
+  unit              String
+  protocol          SensorProtocol
+  address           String
+  sampleIntervalSec Int
+  thresholds        Json
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  asset             Asset             @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  telemetry         TelemetrySample[]
+  alarms            AlarmEvent[]
+}
+
+model TelemetrySample {
+  id        String      @id
+  pointId   String
+  timestamp DateTime
+  value     Float
+  createdAt DateTime    @default(now())
+  point     SensorPoint @relation(fields: [pointId], references: [id], onDelete: Cascade)
+
+  @@index([pointId, timestamp])
+}
+
+model AlarmEvent {
+  id              String          @id
+  pointId         String
+  assetId         String
+  title           String
+  level           AlarmLevel
+  domain          Domain
+  status          AlarmStatus
+  createdAt       DateTime
+  acknowledgedAt  DateTime?
+  description     String
+  suggestedAction String
+  updatedAt       DateTime        @updatedAt
+  point           SensorPoint     @relation(fields: [pointId], references: [id], onDelete: Cascade)
+  asset           Asset           @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  workOrders      WorkOrder[]
+}
+
+model CapacitySnapshot {
+  id        String   @id
+  siteId    String
+  domain    Domain
+  name      String
+  used      Float
+  total     Float
+  unit      String
+  severity  Severity
+  evidence  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  site      Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+}
+
+model WorkOrder {
+  id                String          @id
+  alarmId           String?
+  title             String
+  domain            Domain
+  severity          Severity
+  status            WorkOrderStatus
+  assignee          String
+  createdAt         DateTime
+  dueAt             DateTime
+  closeCondition    String
+  evidenceRequired  Json
+  evidenceSubmitted Json
+  closedAt          DateTime?
+  updatedAt         DateTime        @updatedAt
+  alarm             AlarmEvent?     @relation(fields: [alarmId], references: [id], onDelete: SetNull)
+}
+
+model ProblemCase {
+  id         String            @id
+  code       String            @unique
+  domain     Domain
+  title      String
+  level      AlarmLevel
+  riskImpact String
+  correction String
+  evidence   Json
+  status     ProblemCaseStatus
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+}
+
+model ControlRecommendation {
+  id             String               @id
+  title          String
+  domain         Domain
+  riskLevel      Severity
+  status         RecommendationStatus
+  targetAssetId  String
+  impactScope    String
+  recommendation String
+  rollbackPlan   String
+  createdAt      DateTime
+  approvedBy     String?
+  approvedAt     DateTime?
+  executedAt     DateTime?
+  executionResult String?
+  updatedAt      DateTime             @updatedAt
+  targetAsset    Asset                @relation(fields: [targetAssetId], references: [id], onDelete: Restrict)
+}
+
+model Report {
+  id               String            @id
+  type             ReportType
+  title            String
+  createdAt        DateTime
+  summary          String
+  sections         Json
+  archiveSyncStatus ArchiveSyncStatus?
+  archiveUrl        String?
+  updatedAt        DateTime          @updatedAt
+}
+
+model AuditLog {
+  id        String   @id
+  actor     String
+  role      UserRole
+  action    String
+  targetId  String
+  detail    Json
+  createdAt DateTime @default(now())
+
+  @@index([targetId, createdAt])
+  @@index([action, createdAt])
+}
+
+model OpsStateSnapshot {
+  id        String   @id
+  savedAt   DateTime @default(now())
+  reason    String
+  state     Json
+
+  @@index([savedAt])
+}

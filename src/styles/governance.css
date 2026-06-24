@@ -1,0 +1,9 @@
+.event-management-panel,
+.change-management-panel,
+.risk-management-panel,
+.ppm-management-panel,
+.capacity-management-panel,
+.energy-efficiency-panel {
+  content-visibility: auto;
+  contain-intrinsic-size: 900px;
+}
